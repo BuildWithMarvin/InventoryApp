@@ -131,19 +131,16 @@ public class AdminAuthorizationTests : EntraTestBase
     }
 
     [Fact]
-    public async Task APlatformAdministrator_ThatIsAlsoATenantAdministrator_StillCannotReadInventory()
+    public async Task APlatformAdministrator_ThatIsAlsoATenantAdministrator_IsRefused_AndSeesNoInventory()
     {
         await SeedInventoryAsync();
         var objectId = Guid.NewGuid();
         await CreateTenantAdminAsync(objectId: objectId);
 
-        var counts = await (await GetAsync("/test-probe/counts", PlatformAdminToken(objectId))).Content
-            .ReadFromJsonAsync<InventoryProbeController.Counts>();
+        var response = await GetAsync("/test-probe/counts", PlatformAdminToken(objectId));
 
-        Assert.Equal(TenantId, counts!.TenantId);
-        Assert.Equal(0, counts.Products);
-        Assert.Equal(0, counts.Stocks);
-        Assert.Equal(0, counts.Locations);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.DoesNotContain("products", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -189,7 +186,7 @@ public class AdminAuthorizationTests : EntraTestBase
         Assert.Empty(PlatformPermissions.All.Where(Permissions.IsDefined));
         Assert.Equal(PlatformPermissions.All.Count, PlatformPermissions.All.Distinct().Count());
 
-        // Decision D8 (no inventory) and assumption A2 (no editing of role definitions or permissions).
+        // Decisions D8 and D19: no inventory, no role definitions, nothing operational.
         Assert.DoesNotContain(PlatformPermissions.All, p => p.Contains("Product") || p.Contains("Stock.") || p.Contains("Location"));
         Assert.DoesNotContain(PlatformPermissions.All, p => p.Contains("Role"));
     }

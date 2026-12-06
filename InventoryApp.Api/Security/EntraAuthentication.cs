@@ -137,7 +137,8 @@ namespace InventoryApp.Api.Security
         /// A token that is not acceptable at all fails (401). An identity that is valid in Entra but
         /// unknown, deactivated or without a usable tenant stays authenticated but gets no administrator
         /// claims, so every administrator policy refuses it (403): the person is signed in, just not an
-        /// administrator here. If the database can't be asked, nothing is granted (503).
+        /// administrator here. The same goes for an identity that is Platform Admin and also has an active
+        /// tenant administrator mapping: nobody is both. If the database can't be asked, nothing is granted (503).
         /// </summary>
         private static async Task ResolveAdministratorAsync(TokenValidatedContext context)
         {
@@ -198,6 +199,15 @@ namespace InventoryApp.Api.Security
                         Permissions = a.Role!.Permissions.Select(p => p.Permission).ToList(),
                     })
                     .FirstOrDefaultAsync(cancellationToken);
+
+                if (isPlatformAdmin && assignment is { IsActive: true })
+                {
+                    services.GetRequiredService<ILoggerFactory>()
+                        .CreateLogger(typeof(EntraAuthentication))
+                        .LogWarning("An identity with the Platform Admin role also has an active tenant administrator mapping (tenant {TenantId}). It was refused: nobody is both.", assignment.TenantId);
+
+                    return;
+                }
 
                 if (assignment is { IsActive: true, TenantIsActive: true })
                 {

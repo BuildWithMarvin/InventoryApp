@@ -353,14 +353,13 @@ public class EntraAuthenticationTests : EntraTestBase
     }
 
     [Fact]
-    public async Task APlatformAdministrator_ThatIsAlsoMapped_StaysAPlatformAdministrator_WhenTheMappingEnds()
+    public async Task APlatformAdministrator_ThatIsAlsoMapped_IsRefused_UntilTheMappingEnds()
     {
         var objectId = Guid.NewGuid();
         var mapping = await CreateTenantAdminAsync(objectId: objectId);
         var token = PlatformAdminToken(objectId);
 
-        var both = (await (await GetAsync(AdminMe, token)).Content.ReadFromJsonAsync<AdminProfileDto>())!;
-        Assert.Equal(new[] { "platform", "tenant" }, both.Kinds);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(AdminMe, token)).StatusCode);
 
         await SetMappingActiveAsync(mapping, false);
 

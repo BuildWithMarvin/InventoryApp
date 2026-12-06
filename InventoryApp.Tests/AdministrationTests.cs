@@ -67,25 +67,15 @@ public class AdministrationTests : EntraTestBase
 
     public static IEnumerable<object[]> PlatformEndpoints() =>
     [
+        ["GET", "/api/platform/tenants"],
         ["POST", "/api/platform/tenants"],
         ["PUT", "/api/platform/tenants/1"],
         ["POST", "/api/platform/tenants/1/activate"],
         ["POST", "/api/platform/tenants/1/deactivate"],
         ["GET", "/api/platform/tenants/1"],
-        ["PUT", "/api/platform/tenants/1/require-pin"],
-        ["GET", "/api/platform/tenants/1/devices"],
-        ["POST", "/api/platform/tenants/1/devices"],
-        ["POST", "/api/platform/tenants/1/devices/1/enrollment-code"],
-        ["POST", "/api/platform/tenants/1/devices/1/deactivate"],
-        ["GET", "/api/platform/tenants/1/employees"],
-        ["POST", "/api/platform/tenants/1/employees"],
-        ["PUT", "/api/platform/tenants/1/employees/1/roles"],
-        ["PUT", "/api/platform/tenants/1/employees/1/pin"],
-        ["POST", "/api/platform/tenants/1/employees/1/deactivate"],
-        ["GET", "/api/platform/tenants/1/sessions"],
-        ["POST", "/api/platform/tenants/1/sessions/00000000-0000-0000-0000-000000000001/revoke"],
         ["GET", "/api/platform/tenants/1/administrators"],
         ["POST", "/api/platform/tenants/1/administrators"],
+        ["POST", "/api/platform/tenants/1/administrators/1/activate"],
         ["POST", "/api/platform/tenants/1/administrators/1/deactivate"],
     ];
 
@@ -776,62 +766,18 @@ public class AdministrationTests : EntraTestBase
     }
 
     [Fact]
-    public async Task APlatformAdmin_WorksInTheTenantOfTheRoute_AndOnlyThere()
-    {
-        await CreateEmployeeAsync("Anna", "A-1");
-        var other = await CreateTenantAsync("Other");
-        await CreateEmployeeAsync("Foreign", "F-1", tenant: other);
-        var token = PlatformAdminToken();
-
-        var mine = await ReadAsync<List<EmployeeDto>>(await SendAsync(HttpMethod.Get, $"/api/platform/tenants/{TenantId}/employees", token: token));
-        var theirs = await ReadAsync<List<EmployeeDto>>(await SendAsync(HttpMethod.Get, $"/api/platform/tenants/{other.Id}/employees", token: token));
-
-        Assert.Equal(new[] { "Anna" }, mine.Select(e => e.Name));
-        Assert.Equal(new[] { "Foreign" }, theirs.Select(e => e.Name));
-
-        // An employee id of the other tenant is not reachable through this tenant's route.
-        var foreign = theirs.Single();
-        Assert.Equal(HttpStatusCode.NotFound,
-            (await SendAsync(HttpMethod.Post, $"/api/platform/tenants/{TenantId}/employees/{foreign.Id}/deactivate", token: token)).StatusCode);
-        Assert.True((await LoadEmployeeAsync(foreign.Id, other)).IsActive);
-    }
-
-    [Fact]
-    public async Task APlatformAdmin_CanCreateAnEmployee_InTheTenantOfTheRoute_NotOfTheBody()
+    public async Task APlatformAdmin_SeesOnlyTheAdministratorsOfTheTenantOfTheRoute()
     {
         var other = await CreateTenantAsync("Other");
+        var mine = await CreateTenantAdminAsync();
+        var theirs = await CreateTenantAdminAsync(other);
         var token = PlatformAdminToken();
 
-        var created = await ReadAsync<EmployeeDto>(await SendAsync(HttpMethod.Post, $"/api/platform/tenants/{other.Id}/employees",
-            new { name = "Tom", badgeBarcode = "T-1", tenantId = TenantId }, token));
+        var inMine = await ReadAsync<List<TenantAdminDto>>(await SendAsync(HttpMethod.Get, $"/api/platform/tenants/{TenantId}/administrators", token: token));
+        var inTheirs = await ReadAsync<List<TenantAdminDto>>(await SendAsync(HttpMethod.Get, $"/api/platform/tenants/{other.Id}/administrators", token: token));
 
-        Assert.Equal(other.Id, (await LoadEmployeeAsync(created.Id, other)).TenantId);
-        Assert.False(await Context.Employees.AnyAsync());
-    }
-
-    [Fact]
-    public async Task APlatformAdmin_CanManageDevicesPinsAndSessions_InsideATenant()
-    {
-        var other = await CreateTenantAsync("Other");
-        var anna = await CreateEmployeeAsync("Anna", "A-1", tenant: other);
-        var pda = await EnrollPdaAsync("Dock", other);
-        var employeeToken = await LoginTokenAsync(pda, "A-1");
-        var token = PlatformAdminToken();
-        var root = $"/api/platform/tenants/{other.Id}";
-
-        var devices = await ReadAsync<List<DeviceDto>>(await SendAsync(HttpMethod.Get, $"{root}/devices", token: token));
-        Assert.Equal("Dock", Assert.Single(devices).Name);
-
-        var sessions = await ReadAsync<List<SessionDto>>(await SendAsync(HttpMethod.Get, $"{root}/sessions", token: token));
-        await AssertStatusAsync(HttpStatusCode.NoContent, await SendAsync(HttpMethod.Post, $"{root}/sessions/{Assert.Single(sessions).Id}/revoke", token: token));
-        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync("/api/products/X", employeeToken));
-
-        await AssertStatusAsync(HttpStatusCode.NoContent, await SendAsync(HttpMethod.Put, $"{root}/employees/{anna.Id}/pin", new { pin = "135790" }, token));
-        Assert.True((await LoadEmployeeAsync(anna.Id, other)).MustChangePin);
-
-        await AssertStatusAsync(HttpStatusCode.OK, await SendAsync(HttpMethod.Post, $"{root}/devices", new { name = "New PDA" }, token));
-        await AssertStatusAsync(HttpStatusCode.OK, await SendAsync(HttpMethod.Put, $"{root}/employees/{anna.Id}/roles", new { roles = new[] { DefaultRoles.WarehouseManager } }, token));
-        await AssertStatusAsync(HttpStatusCode.OK, await SendAsync(HttpMethod.Put, $"{root}/require-pin", new { required = true }, token));
+        Assert.Equal(new[] { mine.EntraObjectId }, inMine.Select(a => a.EntraObjectId));
+        Assert.Equal(new[] { theirs.EntraObjectId }, inTheirs.Select(a => a.EntraObjectId));
     }
 
     [Fact]
@@ -855,8 +801,8 @@ public class AdministrationTests : EntraTestBase
     {
         var token = PlatformAdminToken();
 
-        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync("/api/platform/tenants/999999/employees", token));
-        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync("/api/platform/tenants/abc/employees", token));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync("/api/platform/tenants/999999/administrators", token));
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync("/api/platform/tenants/abc/administrators", token));
     }
 
     [Fact]
@@ -865,27 +811,13 @@ public class AdministrationTests : EntraTestBase
         // A Tenant Admin of this tenant uses the platform route of another: refused by the policy (403), and
         // so is a caller without the platform permission. Nothing of the other tenant is read or written.
         var other = await CreateTenantAsync("Other");
-        await CreateEmployeeAsync("Foreign", "F-1", tenant: other);
+        var foreign = await CreateTenantAdminAsync(other);
         var tenantAdminToken = await AdminTokenAsync();
 
-        var response = await SendAsync(HttpMethod.Get, $"/api/platform/tenants/{other.Id}/employees", token: tenantAdminToken);
+        var response = await SendAsync(HttpMethod.Get, $"/api/platform/tenants/{other.Id}/administrators", token: tenantAdminToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.DoesNotContain("Foreign", await response.Content.ReadAsStringAsync());
-    }
-
-    [Fact]
-    public async Task AnIdentityThatIsBothTenantAndPlatformAdmin_CannotLeaveItsTenant_ButWorksInIt()
-    {
-        var other = await CreateTenantAsync("Other");
-        var admin = await CreateTenantAdminAsync();
-        var token = EntraTestTokens.Create(Time.GetUtcNow(), objectId: admin.EntraObjectId, directoryId: admin.EntraTenantId,
-            roles: [EntraTestTokens.PlatformAdminRole]);
-
-        Assert.Equal(HttpStatusCode.OK, await StatusAsync($"/api/platform/tenants/{TenantId}/employees", token));
-        Assert.Equal(HttpStatusCode.Conflict, await StatusAsync($"/api/platform/tenants/{other.Id}/employees", token));
-        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Post, "/api/platform/tenants", new { name = "New" }, token)).StatusCode);
-        Assert.False(await Context.Tenants.AnyAsync(t => t.Name == "New"));
+        Assert.DoesNotContain(foreign.EntraObjectId.ToString(), await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

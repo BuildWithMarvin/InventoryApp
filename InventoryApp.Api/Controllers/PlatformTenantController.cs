@@ -12,95 +12,35 @@ namespace InventoryApp.Api.Controllers
     [Route("api/platform/tenants/{tenantId:int}")]
     [ApiController]
     [BindRouteTenant]
-    public class PlatformTenantController : TenantManagementController
+    public class PlatformTenantController : ControllerBase
     {
+        private readonly InventoryDbContext _context;
         private readonly EntraOptions _entra;
         private readonly TimeProvider _time;
 
-        public PlatformTenantController(
-            InventoryDbContext context, TimeProvider time, IOptions<AuthOptions> auth, IOptions<EntraOptions> entra)
-            : base(context, time, auth)
+        public PlatformTenantController(InventoryDbContext context, TimeProvider time, IOptions<EntraOptions> entra)
         {
+            _context = context;
             _entra = entra.Value;
             _time = time;
         }
 
+        private ObjectResult Refuse(int status, string title) =>
+            StatusCode(status, new ProblemDetails { Status = status, Title = title });
+
+        private ObjectResult Clash(string title) => Refuse(StatusCodes.Status409Conflict, title);
+
+        private bool IsCaller(Guid objectId) =>
+            Guid.TryParse(User.FindFirst(InventoryClaims.EntraObject)?.Value, out var caller) && caller == objectId;
+
         [HttpGet]
         [Authorize(Policy = AdminPolicies.PlatformTenantsRead)]
-        public async Task<ActionResult<TenantDto>> GetTenant()
+        public async Task<ActionResult<TenantSummaryDto>> GetTenant()
         {
-            var tenant = await Context.Tenants.SingleAsync(t => t.Id == Context.RequireTenantId());
+            var tenant = await _context.Tenants.SingleAsync(t => t.Id == _context.RequireTenantId());
 
-            return Ok(TenantDto.FromEntity(tenant));
+            return Ok(TenantSummaryDto.FromEntity(tenant));
         }
-
-        [HttpPut("require-pin")]
-        [Authorize(Policy = AdminPolicies.PlatformTenantsManage)]
-        public Task<ActionResult<TenantDto>> SetRequirePin(SetRequirePinRequest request) =>
-            SetRequirePinCore(request.Required!.Value);
-
-        [HttpGet("devices")]
-        [Authorize(Policy = AdminPolicies.PlatformDevicesManage)]
-        public Task<ActionResult<IReadOnlyList<DeviceDto>>> ListDevices() => ListDevicesCore();
-
-        [HttpPost("devices")]
-        [Authorize(Policy = AdminPolicies.PlatformDevicesManage)]
-        public Task<ActionResult<DeviceEnrollmentDto>> CreateDevice(CreateDeviceRequest request) =>
-            CreateDeviceCore(request);
-
-        [HttpPost("devices/{deviceId:int}/enrollment-code")]
-        [Authorize(Policy = AdminPolicies.PlatformDevicesManage)]
-        public Task<ActionResult<DeviceEnrollmentDto>> IssueEnrollmentCode(int deviceId) =>
-            IssueEnrollmentCodeCore(deviceId);
-
-        [HttpPost("devices/{deviceId:int}/activate")]
-        [Authorize(Policy = AdminPolicies.PlatformDevicesManage)]
-        public Task<ActionResult<DeviceDto>> ActivateDevice(int deviceId) => SetDeviceActiveCore(deviceId, true);
-
-        [HttpPost("devices/{deviceId:int}/deactivate")]
-        [Authorize(Policy = AdminPolicies.PlatformDevicesManage)]
-        public Task<ActionResult<DeviceDto>> DeactivateDevice(int deviceId) => SetDeviceActiveCore(deviceId, false);
-
-        [HttpGet("employees")]
-        [Authorize(Policy = AdminPolicies.PlatformEmployeesManage)]
-        public Task<ActionResult<IReadOnlyList<EmployeeDto>>> ListEmployees() => ListEmployeesCore();
-
-        [HttpPost("employees")]
-        [Authorize(Policy = AdminPolicies.PlatformEmployeesManage)]
-        public Task<ActionResult<EmployeeDto>> CreateEmployee(CreateEmployeeRequest request) =>
-            CreateEmployeeCore(request);
-
-        [HttpPut("employees/{employeeId:int}")]
-        [Authorize(Policy = AdminPolicies.PlatformEmployeesManage)]
-        public Task<ActionResult<EmployeeDto>> RenameEmployee(int employeeId, NameRequest request) =>
-            RenameEmployeeCore(employeeId, request);
-
-        [HttpPut("employees/{employeeId:int}/roles")]
-        [Authorize(Policy = AdminPolicies.PlatformEmployeesManage)]
-        public Task<ActionResult<EmployeeDto>> SetEmployeeRoles(int employeeId, SetEmployeeRolesRequest request) =>
-            SetEmployeeRolesCore(employeeId, request);
-
-        [HttpPut("employees/{employeeId:int}/pin")]
-        [Authorize(Policy = AdminPolicies.PlatformEmployeesManage)]
-        public Task<IActionResult> SetEmployeePin(int employeeId, SetEmployeePinRequest request) =>
-            SetEmployeePinCore(employeeId, request);
-
-        [HttpPost("employees/{employeeId:int}/activate")]
-        [Authorize(Policy = AdminPolicies.PlatformEmployeesManage)]
-        public Task<ActionResult<EmployeeDto>> ActivateEmployee(int employeeId) => SetEmployeeActiveCore(employeeId, true);
-
-        [HttpPost("employees/{employeeId:int}/deactivate")]
-        [Authorize(Policy = AdminPolicies.PlatformEmployeesManage)]
-        public Task<ActionResult<EmployeeDto>> DeactivateEmployee(int employeeId) => SetEmployeeActiveCore(employeeId, false);
-
-        [HttpGet("sessions")]
-        [Authorize(Policy = AdminPolicies.PlatformSessionsRevoke)]
-        public Task<ActionResult<IReadOnlyList<SessionDto>>> ListSessions([FromQuery] bool includeInactive = false) =>
-            ListSessionsCore(includeInactive);
-
-        [HttpPost("sessions/{sessionId:guid}/revoke")]
-        [Authorize(Policy = AdminPolicies.PlatformSessionsRevoke)]
-        public Task<IActionResult> RevokeSession(Guid sessionId) => RevokeSessionCore(sessionId);
 
         // How a Tenant Admin comes to exist: a Platform Admin maps an Entra identity (the object id of a user
         // or invited guest in the configured directory) to this tenant's TenantAdmin role. Until that row is
@@ -110,7 +50,7 @@ namespace InventoryApp.Api.Controllers
         [Authorize(Policy = AdminPolicies.PlatformTenantsManage)]
         public async Task<ActionResult<IReadOnlyList<TenantAdminDto>>> ListAdministrators()
         {
-            var admins = await Context.TenantAdmins.Include(a => a.Role).OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).ToListAsync();
+            var admins = await _context.TenantAdmins.Include(a => a.Role).OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).ToListAsync();
 
             return Ok(admins.Select(TenantAdminDto.FromEntity).ToList());
         }
@@ -122,7 +62,10 @@ namespace InventoryApp.Api.Controllers
             if (!_entra.Enabled)
                 return Clash("Entra is not configured, so no administrator could sign in.");
 
-            var role = await Context.Roles.Include(r => r.Permissions)
+            if (IsCaller(request.ObjectId!.Value))
+                return Clash("You cannot map your own identity.");
+
+            var role = await _context.Roles.Include(r => r.Permissions)
                 .FirstOrDefaultAsync(r => r.Name == DefaultRoles.TenantAdmin && r.Scope == PermissionScope.Admin);
 
             if (role is null)
@@ -136,21 +79,21 @@ namespace InventoryApp.Api.Controllers
             }
             catch (ArgumentException ex)
             {
-                return BadInput(ex.Message);
+                return Refuse(StatusCodes.Status400BadRequest, ex.Message);
             }
 
             // An identity administers one tenant, so look across all of them. The answer doesn't say which.
-            var taken = await Context.TenantAdmins.IgnoreQueryFilters()
+            var taken = await _context.TenantAdmins.IgnoreQueryFilters()
                 .AnyAsync(a => a.EntraTenantId == admin.EntraTenantId && a.EntraObjectId == admin.EntraObjectId);
 
             if (taken)
                 return Clash("This identity is already an administrator (of this or another tenant).");
 
-            Context.TenantAdmins.Add(admin);
+            _context.TenantAdmins.Add(admin);
 
             try
             {
-                await Context.SaveChangesAsync();
+                await _context.SaveChangesAsync();
             }
             catch (DbUpdateException)
             {
@@ -170,17 +113,20 @@ namespace InventoryApp.Api.Controllers
 
         private async Task<ActionResult<TenantAdminDto>> SetAdministratorActive(int adminId, bool active)
         {
-            var admin = await Context.TenantAdmins.Include(a => a.Role).FirstOrDefaultAsync(a => a.Id == adminId);
+            var admin = await _context.TenantAdmins.Include(a => a.Role).FirstOrDefaultAsync(a => a.Id == adminId);
 
             if (admin is null)
-                return Missing("Administrator");
+                return Refuse(StatusCodes.Status404NotFound, "Administrator not found.");
+
+            if (active && IsCaller(admin.EntraObjectId))
+                return Clash("You cannot activate your own mapping.");
 
             if (active)
                 admin.Activate();
             else
                 admin.Deactivate(_time.GetUtcNow());
 
-            await Context.SaveChangesAsync();
+            await _context.SaveChangesAsync();
 
             return Ok(TenantAdminDto.FromEntity(admin));
         }

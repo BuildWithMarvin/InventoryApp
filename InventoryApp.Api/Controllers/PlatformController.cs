@@ -37,11 +37,10 @@ namespace InventoryApp.Api.Controllers
         [Authorize(Policy = AdminPolicies.PlatformTenantsManage)]
         public async Task<ActionResult<TenantDto>> CreateTenant(NameRequest request)
         {
-            // The new tenant's roles are written in the context of the new tenant. A scope belongs to one
-            // tenant for its whole life, so an identity that is also a Tenant Admin can't do this.
+            // The new tenant's roles are written in the context of the new tenant. A Platform request never
+            // has one; if it does, fail closed.
             if (_tenantContext.TenantId is not null)
-                return Refuse(StatusCodes.Status409Conflict,
-                    "This identity is also a Tenant Admin of a tenant. Use an account that is only a Platform Admin.");
+                return Refuse(StatusCodes.Status403Forbidden, "A platform request must not be bound to a tenant.");
 
             Tenant tenant;
 

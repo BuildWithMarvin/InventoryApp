@@ -39,15 +39,14 @@ namespace InventoryApp.Api.Security
                 return;
             }
 
-            if (tenantContext.TenantId is { } bound && bound != tenantId)
+            // Platform requests never carry a tenant (nobody is both). If one is bound anyway, fail closed.
+            if (tenantContext.TenantId is not null)
             {
-                context.Result = Problem(StatusCodes.Status409Conflict,
-                    "This identity is also a Tenant Admin of another tenant. Use an account that is only a Platform Admin.");
+                context.Result = new ForbidResult();
                 return;
             }
 
-            if (tenantContext.TenantId is null)
-                tenantContext.Set(tenantId);
+            tenantContext.Set(tenantId);
 
             await next();
         }
