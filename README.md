@@ -4,7 +4,7 @@ Proof-of-concept inventory management system: an ASP.NET Core Web API backed by 
 
 ## Project status
 
-The project is in the middle of a **multi-tenancy and security refactor** (branch `ft/multi-tenancy`, not yet merged into `main`). The API has been turned from a single-tenant, unauthenticated service into a multi-tenant, authenticated one.
+The **multi-tenancy and security refactor** is merged into `main` and the CI/CD pipeline (build, tests, migrations, deployment) ran successfully on it. The API has been turned from a single-tenant, unauthenticated service into a multi-tenant, authenticated one. What is still missing is the real Microsoft Entra setup, so administrator sign-in does not work in production yet.
 
 | Area | Status |
 |---|---|
@@ -13,12 +13,13 @@ The project is in the middle of a **multi-tenancy and security refactor** (branc
 | Roles and permissions (per tenant, fixed permission catalog) | Done |
 | Administrator authentication (Microsoft Entra ID, Tenant Admin and Platform Admin) | Done in code, tested with locally signed tokens only |
 | Administration endpoints (tenants, devices, employees, roles, sessions, tenant administrators) | Done |
-| Entra app registration, MFA/Conditional Access, deployment hardening, merge to `main` | Not started (Phase 5) |
+| Merge to `main`, CI/CD and Azure deployment | Done |
+| Entra app registration, MFA/Conditional Access, deployment hardening | Not started (Phase 5) |
 | Endpoints for storage locations and stock +/- | Not built yet |
 | React frontend | Not started |
 | MAUI client | Removed |
 
-Not yet verified: GitHub Actions results for the refactor, the Azure database/deployment, and a real Entra directory. See [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) for decisions, assumptions, open issues and the remaining phases.
+Not yet verified: the Azure database contents and the running deployment beyond the green pipeline, and a real Entra directory. See [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) for decisions, assumptions, open issues and the remaining phases.
 
 ## What the API does
 
@@ -27,7 +28,7 @@ Not yet verified: GitHub Actions results for the refactor, the Azure database/de
 * **Sessions:** 30-minute idle timeout, 12-hour absolute lifetime, one active session per device, revocable immediately. Permissions are read from the database on every request.
 * **Multi-tenancy:** every tenant-owned entity carries a `TenantId` that comes from the validated session or device, never from the client. The database rejects cross-tenant references.
 * **Roles:** each tenant gets `TenantAdmin`, `WarehouseManager` and `WarehouseEmployee` by default.
-* **Administration:** Tenant Admins (`/api/admin`) manage their own tenant; Platform Admins (`/api/platform`) manage tenants and support tasks but never see inventory data.
+* **Administration:** Tenant Admins (`/api/admin`) manage their own tenant; Platform Admins (`/api/platform`) only manage tenants and assign Tenant Admins; they have no access to employees, devices, PINs, sessions or inventory data. An identity is never both.
 
 ## Architecture
 
@@ -49,7 +50,7 @@ The decision does not change the backend: it stays ASP.NET Core on .NET 10 with 
 
 ## Testing
 
-The backend has an xUnit suite of 411 tests (unit tests plus integration tests against a real SQL Server, not EF Core In-Memory). They cover:
+The backend has an xUnit suite of 462 tests (unit tests plus integration tests against a real SQL Server, not EF Core In-Memory). They cover:
 
 * Product retrieval, updates, validation and optimistic concurrency
 * Tenant isolation at query, write and database-constraint level
@@ -58,11 +59,11 @@ The backend has an xUnit suite of 411 tests (unit tests plus integration tests a
 * Entra administrator authentication and the rule that administrators never reach inventory data
 * The EF Core migrations, from an empty database and from older schema states
 
-All 411 tests passed locally on 2026-11-12 against SQL Server 2019 in Docker. CI runs them against SQL Server 2022; those runs have not been verified for the refactor.
+All 462 tests passed locally on 2026-12-06 against SQL Server 2019 in Docker (branch `ft/platform-admin-separation`). The pipeline on `main` (SQL Server 2022) succeeded for the earlier 411-test state; it has not run on this branch.
 
 ## Next steps
 
-* **Phase 5:** Entra app registration and app roles, MFA via Conditional Access, signing key management, same-site hosting decision for the React app, CI verification, then merge to `main` (with approval; this applies the reset migration to Azure).
+* **Phase 5:** Entra app registration and app roles, MFA via Conditional Access, signing key management (the `Auth:SigningKey` must be set in Azure), same-site hosting decision for the React app, real Entra integration tests.
 * **Storage locations and stock endpoints:** needed for the "stock +/-" workflow.
 * **React frontend:** barcode login, camera scanning, product creation for unknown barcodes, stock changes, local search.
 * **Larger datasets:** API-side pagination so clients don't have to load thousands of items.
