@@ -11,7 +11,7 @@ The **multi-tenancy and security refactor** is merged into `main` and the CI/CD 
 | Multi-tenant data model with tenant isolation (query filters, write guard, composite keys/FKs) | Done |
 | Warehouse employee authentication (device enrollment, badge + optional PIN login, server-side sessions, JWT) | Done |
 | Roles and permissions (per tenant, fixed permission catalog) | Done |
-| Administrator authentication (Microsoft Entra ID, Tenant Admin and Platform Admin) | Done in code, tested with locally signed tokens only |
+| Administrator authentication (Microsoft Entra ID, Tenant Admin and Platform Admin) | Done in code; a real Platform Admin token was accepted by the local API (deployed App Service not yet verified) |
 | Administration endpoints (tenants, devices, employees, roles, sessions, tenant administrators) | Done |
 | Merge to `main`, CI/CD and Azure deployment | Done |
 | Entra app registration, deployment hardening | Not started (Phase 5) |
