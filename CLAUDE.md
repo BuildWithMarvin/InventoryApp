@@ -10,7 +10,7 @@ Projects:
 - `InventoryApp.Api` — ASP.NET Core Web API, EF Core (SQL Server), `net10.0`
 - `InventoryApp.Tests` — xUnit tests for the API, `net10.0`
 
-The multi-tenancy and security refactor (Phases 0 to 4b) is merged into `main`, pushed, and the CI/CD pipeline ran successfully on it (reported by the user). Read `docs/PROJECT_CONTEXT.md` first: it records the confirmed decisions, the assumptions made, the open issues and the remaining work (Phase 5: real Entra app registration, MFA, hosting decision, signing key).
+The multi-tenancy and security refactor (Phases 0 to 4b) is merged into `main`, pushed, and the CI/CD pipeline ran successfully on it (reported by the user). Read `docs/PROJECT_CONTEXT.md` first: it records the confirmed decisions, the assumptions made, the open issues and the remaining work (Phase 5: real Entra app registration, signing key).
 
 ## Conventions
 

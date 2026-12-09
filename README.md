@@ -14,7 +14,7 @@ The **multi-tenancy and security refactor** is merged into `main` and the CI/CD 
 | Administrator authentication (Microsoft Entra ID, Tenant Admin and Platform Admin) | Done in code, tested with locally signed tokens only |
 | Administration endpoints (tenants, devices, employees, roles, sessions, tenant administrators) | Done |
 | Merge to `main`, CI/CD and Azure deployment | Done |
-| Entra app registration, MFA/Conditional Access, deployment hardening | Not started (Phase 5) |
+| Entra app registration, deployment hardening | Not started (Phase 5) |
 | Endpoints for storage locations and stock +/- | Not built yet |
 | React frontend | Not started |
 | MAUI client | Removed |
@@ -63,7 +63,7 @@ All 462 tests passed locally on 2026-12-06 against SQL Server 2019 in Docker (br
 
 ## Next steps
 
-* **Phase 5:** Entra app registration and app roles, MFA via Conditional Access, signing key management (the `Auth:SigningKey` must be set in Azure), same-site hosting decision for the React app, real Entra integration tests.
+* **Phase 5:** Entra app registration and app roles, signing key management (the `Auth:SigningKey` must be set in Azure), real Entra integration tests.
 * **Storage locations and stock endpoints:** needed for the "stock +/-" workflow.
 * **React frontend:** barcode login, camera scanning, product creation for unknown barcodes, stock changes, local search.
 * **Larger datasets:** API-side pagination so clients don't have to load thousands of items.
